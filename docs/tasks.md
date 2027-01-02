@@ -259,6 +259,12 @@ print(result.board.search(message_type="research", limit=3))
 
 `result.answers` includes private final votes for the host. Board search excludes direct messages and user requests. Treat the whole directory as private. To recheck the messages later without calling a model or rerunning your evaluator, use `details, board = completed(Path("runs/incident-01"))` with `from pathlib import Path` and `from spool.runner import completed`. Keep your task source and inputs separately if you want to repeat the experiment.
 
+### Compare a solo run with a panel
+
+Set `VLLM_BASE_URL`, `SPOOL_BACKEND` and `SPOOL_MODEL`, then run `python -m examples.compare`. Add `--output runs/pair` to save the four runs in a new directory.
+
+The example alternates order across two trials on one incident. A solo lead answers directly. With a three-agent cap the lead also assesses uncertainty, even if it recruits no specialists. The prompts and compute budgets differ, so this is not a controlled test of team size. The portable backend sends no seed. Treat `reported_tokens_partial` as a lower bound: some replies may omit usage.
+
 ## Run a Polymarket task
 
 ```python

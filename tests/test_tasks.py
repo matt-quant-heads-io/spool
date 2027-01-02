@@ -12,6 +12,7 @@ import yaml
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+from examples.compare import compare
 from examples.incident import ResearchTask
 from examples.nvda import run as run_nvda
 from examples.scripted import reply
@@ -130,6 +131,17 @@ class TaskTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     (path / "snapshot.json").read_bytes(), MARKET.read_bytes()
                 )
+
+    async def test_incident_comparison_alternates_budgets_and_omits_unknown_measurements(self):
+        path = self.root / "comparison"
+        rows = await compare(self.url, "analyst", "openai", path)
+        self.assertEqual([row["agent_cap"] for row in rows], [1, 3, 3, 1])
+        self.assertEqual([row["calls"] for row in rows], [1, 4, 4, 1])
+        for row in rows:
+            self.assertIsNone(row["seed"])
+            self.assertIsNone(row["reported_tokens_partial"])
+            self.assertTrue(row["correct"])
+            self.assertEqual(completed(path / row["run"])[1].answers, {"lead": "database limit"})
 
     async def test_host_selected_tools_and_aggregation(self):
         class Investigation(Task):
