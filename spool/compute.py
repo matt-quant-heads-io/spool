@@ -3,7 +3,7 @@
 import os
 from collections.abc import Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import urlsplit
 
@@ -28,6 +28,42 @@ def backend_for(backend: Backend, model: str) -> str:
     return backend[model] if isinstance(backend, dict) else backend
 
 
+@dataclass(frozen=True, kw_only=True)
+class ModelOptions:
+    """Overrides for one model across all roles and replicas in a run."""
+
+    max_tokens: int | None = None
+    thinking: bool | None = None
+    reasoning_effort: str | None = None
+
+    def validate(self, backend):
+        if self.max_tokens is not None and (type(self.max_tokens) is not int or self.max_tokens < 1):
+            raise ValueError("max_tokens must be a positive integer")
+        if self.thinking is not None:
+            if type(self.thinking) is not bool or backend == "openai":
+                raise ValueError("thinking requires a boolean and a llama or vllm backend")
+            if self.thinking and self.max_tokens is None:
+                raise ValueError("Set max_tokens for reasoning and the final answer")
+        if self.reasoning_effort is not None:
+            if backend != "openai" or self.reasoning_effort not in ("low", "medium", "high"):
+                raise ValueError("Use low, medium or high reasoning_effort with openai")
+
+    def apply(self, body):
+        if self.max_tokens is not None:
+            body["max_tokens"] = self.max_tokens
+        if self.thinking is not None:
+            body["chat_template_kwargs"] = {"enable_thinking": self.thinking}
+        if self.reasoning_effort is not None:
+            body["reasoning_effort"] = self.reasoning_effort
+
+
+def model_settings_log(options):
+    return {
+        model: {key: value for key, value in vars(settings).items() if value is not None}
+        for model, settings in options.items()
+    }
+
+
 @dataclass(frozen=True)
 class Inference:
     """One endpoint pool per distinct model. Slots apply to each replica."""
@@ -35,6 +71,7 @@ class Inference:
     routes: Mapping[str, str]
     slots: int = 128
     backend: Backend = "vllm"
+    options: Mapping[str, ModelOptions] = field(default_factory=dict)
 
     def validate(self, models):
         validate_backend(self.backend, models)
@@ -42,6 +79,10 @@ class Inference:
             raise ValueError("Invalid inference configuration")
         if not self.routes or set(self.routes) != set(models.values()):
             raise ValueError("Provide exactly one endpoint pool per requested model.")
+        for model, settings in self.options.items():
+            if model not in self.routes or not isinstance(settings, ModelOptions):
+                raise ValueError("Provide ModelOptions only for routed models")
+            settings.validate(backend_for(self.backend, model))
         for pool in self.routes.values():
             if not isinstance(pool, str):
                 raise TypeError("Use comma-separated URLs for each endpoint pool.")
@@ -68,6 +109,7 @@ class VLLM:
     base_url: str | Mapping[str, str]
     slots: int = 128
     backend: Backend = "vllm"
+    options: Mapping[str, ModelOptions] = field(default_factory=dict)
 
     @asynccontextmanager
     async def connect(self, models):
@@ -76,7 +118,7 @@ class VLLM:
             if isinstance(self.base_url, str)
             else dict(self.base_url)
         )
-        yield Inference(routes, self.slots, self.backend)
+        yield Inference(routes, self.slots, self.backend, self.options)
 
 
 class Local:

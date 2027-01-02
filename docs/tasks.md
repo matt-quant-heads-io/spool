@@ -185,6 +185,14 @@ To mix servers, pass `backend={"Qwen/Qwen3.5-9B": "openai", "Qwen/Qwen3.5-2B": "
 
 Use either `base_url` or `compute`. Explicit compute owns endpoint selection. The GPU connectors check visible devices, use the three supported Qwen weights, bind only to loopback and stop their processes when the run ends. They require an existing Linux GPU environment with vLLM. They never book or release a machine. The Hugging Face submission command still requires `--submit` for a paid job. For other weights, serve them separately and use `VLLM`.
 
+### Reasoning settings
+
+Use model IDs as keys, for example `VLLM(url, options={"analyst": ModelOptions(max_tokens=4096, thinking=True)})`.
+
+Enable `thinking` only with a compatible llama.cpp or vLLM template. Set `max_tokens` to cover both reasoning and the final JSON. For vLLM, configure the model’s reasoning parser when using structured output. Saved `model_options` record the request, not proof the server honored it.
+
+With `backend="openai"`, use `ModelOptions(reasoning_effort="medium")` (low, medium or high) only if the server also accepts `max_tokens` and `temperature`.
+
 ### Write a compute connector
 
 Implement `connect(models)` as an async context manager. It receives a copy of the role assignments. Yield one `Inference` with exactly one endpoint pool per distinct model. For example, this connector reads an existing pool from a host environment variable.

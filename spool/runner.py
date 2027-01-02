@@ -81,6 +81,7 @@ def completed(path: Path):
         "notes": meta["notes"],
         "agents": meta["agents"],
         "model": meta["model"],
+        "model_options": meta.get("model_options", {}),
         "completed": meta["completed"],
         "stage": "complete",
         "done": meta["agents"],
@@ -207,6 +208,7 @@ class ProtocolCatalog:
                 progress=progress,
                 slots=inference.slots,
                 backend=backend.copy() if isinstance(backend, dict) else backend,
+                options=inference.options,
                 seed=seed,
             )
         )

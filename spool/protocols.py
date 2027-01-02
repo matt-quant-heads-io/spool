@@ -4,15 +4,17 @@ import asyncio
 import json
 import time
 from collections import Counter
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cached_property
 from pathlib import Path
 from typing import Protocol
 
 from .board import Board
-from .compute import Backend, backend_for, validate_backend
+from .compute import (
+    Backend, ModelOptions, backend_for, model_settings_log, validate_backend,
+)
 from .data import Replay
 from .harness import Harness, Spool
 from .market_task import PolymarketTask
@@ -35,6 +37,7 @@ class Run:
     seed: int = 102729
     researchers: ResearchTools | None = None
     routes: dict[str, str] | None = None
+    options: Mapping[str, ModelOptions] = field(default_factory=dict)
 
     @cached_property
     def task(self):
@@ -134,6 +137,7 @@ class RoleProtocol:
         ) as bus:
             bus.metrics = usage
             bus.backend = request.backend
+            bus.options = request.options
             tools = Participants(
                 bus, request.researchers or ResearchTools(request.task), observe
             )
@@ -152,6 +156,7 @@ class RoleProtocol:
             channels=self.settings()["channels"],
             seed=request.seed,
             backend=request.backend,
+            model_options=model_settings_log(request.options),
             tools=dict(counts),
             usage=dict(usage.total),
             timings_s=study.timings,
@@ -271,6 +276,7 @@ class PeerToPeerProtocol:
             progress=request.progress,
             control_run=False,
             backend=backend_for(request.backend, self.role.model),
+            options=request.options,
         )
 
     @staticmethod
