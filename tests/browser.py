@@ -32,6 +32,38 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         self.assertFalse(self.errors)
 
+    async def test_custom_task_runs_without_a_contract_and_reopens_from_history(self):
+        page = self.page
+        await page.set_viewport_size({"width": 390, "height": 844})
+        await page.goto(self.url)
+        await page.locator("#source").select_option("text")
+        await expect(page.locator("#evidence")).to_be_visible()
+        await page.locator("#recursive").click()
+        await page.locator("#question").fill("Why did checkout fail?")
+        evidence = "DNS worked. All 100 database slots were busy.\n" * 125
+        await page.locator("#evidence").fill(evidence)
+        self.assertTrue(await page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        await page.locator("#choices").fill("DNS failure\ndatabase limit")
+        await page.locator("#send").click()
+        await expect(page.locator("#answer")).to_have_text("database limit")
+        await expect(page.locator("#plot")).to_be_hidden()
+        await expect(page.locator("#contract")).to_be_hidden()
+        await page.locator("#followup").click()
+        await page.locator("#debate").click()
+        await expect(page.locator("#evidence")).to_have_value(evidence)
+        await page.reload()
+        await page.locator("#source").select_option("text")
+        await page.locator("#evidence").fill("Unrelated draft")
+        await page.locator("#history").click()
+        await page.locator("#chats button").filter(has_text="checkout").click()
+        await expect(page.locator("#answer")).to_have_text("database limit")
+        await expect(page.locator("#evidence")).to_have_value("")
+        await expect(page.locator("#distribution")).to_have_text("Specialist reports")
+        await expect(page.locator("#verified")).to_have_text("6 counted")
+        await expect(page.locator("#votes")).to_contain_text("exhausted connection slots")
+        await expect(page.locator("#posts")).to_contain_text("database limit")
+        await expect(page.locator("#posts")).not_to_contain_text("undefined%")
+
     async def test_chat_all_protocols_and_saved_results(self):
         page = self.page
         await page.goto(self.url)

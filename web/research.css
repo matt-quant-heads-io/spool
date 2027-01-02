@@ -51,6 +51,18 @@ textarea{display:block;border:none;resize:none;outline:none!important;width:100%
 #question{margin:19px 1px 14px;font-size:19px;letter-spacing:-.02em;min-height:64px;line-height:1.46}
 textarea::placeholder,input::placeholder{color:#858497;opacity:1}
 #notes{font-size:14px;border-top:1px solid var(--line);padding:13px 0;margin:4px 0 8px}
+.source{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.source label,#materials label{font-size:14px;font-weight:590;color:#47425f}
+.source select{padding:7px 25px 7px 10px;cursor:pointer}
+#materials{text-align:left;border-top:1px solid var(--line)}
+#materials label{display:block;margin:12px 0 6px}
+#materials span,#taskNotice{color:var(--muted);font-weight:400;font-size:13px}
+#taskNotice{margin-top:16px}
+#materials textarea{resize:vertical;line-height:1.5;min-height:52px;margin-bottom:12px}
+#materials textarea:focus{box-shadow:-2px 0 var(--accent);padding-left:10px}
+#votes div{display:flex;gap:16px;align-items:baseline;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+#votes b{font-variant-numeric:tabular-nums;color:var(--accent)}
+#votes{max-height:320px;overflow:auto;margin-top:12px}
 .foot{gap:16px;color:#58556c;font-size:14px}
 .foot button:not(.send){min-height:36px}
 #extra[aria-expanded=true]{color:var(--accent)}
@@ -144,6 +156,11 @@ main{width:calc(100% - 28px)}
 #route{font-size:13px;margin:12px auto 21px;max-width:330px}
 #ask,.panel{padding:15px;border-radius:18px}
 #question{font-size:17px;margin:16px 0 10px;min-height:78px}
+.source select,.modes button,.foot button:not(.send),#market,#followup,#breakdown summary,dialog button,dialog input{min-height:44px}
+#history,#new,.close{width:44px;min-width:44px;height:44px;justify-content:center}
+nav{gap:10px}
+.foot .send{height:44px;width:44px}
+#materials textarea{font-size:16px}
 .foot{gap:12px;font-size:13px}.foot button{gap:5px}.send{width:38px;height:38px}
 #market{font-size:12px}.examples{gap:8px;margin-top:18px}.examples button{font-size:12px;padding:7px 10px;gap:4px}
 #safety{font-size:11.5px;margin-top:21px}

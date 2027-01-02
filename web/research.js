@@ -119,13 +119,18 @@ async function search(start = 0) {
       } else board.textContent = p.board;
       tr.insertCell().textContent = p.message_type;
       const cell = tr.insertCell();
+      const prose = current.answer_format === 'text';
       if (p.message_type === 'final_answer') {
-        const answer = JSON.parse(p.message), b = document.createElement('b');
-        b.textContent = answer.p + '% YES';
-        cell.append(b, answer.text);
+        const answer = JSON.parse(p.message);
+        if (!prose) {
+          const label = document.createElement('b');
+          label.textContent = answer.p + '% YES';
+          cell.append(label);
+        }
+        cell.append(answer.text);
       } else if (['hierarchical','recursive','committee'].includes(current.protocol)) {
         const report = JSON.parse(p.message);
-        cell.textContent = report.p + '% YES · ' + report.text;
+        cell.textContent = prose ? report.text : report.p + '% YES · ' + report.text;
       } else cell.textContent = p.message;
       return tr;
     }));
@@ -145,6 +150,28 @@ const sequences = {
   hierarchical: ['snapshot','delegate','assign','investigate','aggregate','decide'],
 };
 let options, protocol, defaultProtocol, market, pending = false;
+const custom = () => $('source').value === 'text';
+const prompt = () => custom() ? 'What should the agents investigate?' : 'Ask a question about this market…';
+
+function source(kind) {
+  $('source').value = kind;
+  show('materials', custom());
+  show('market', !custom());
+  show('extra', !custom());
+  show('safety', !custom());
+  show('taskNotice', custom());
+  show('suggestions', !custom() && !current);
+  $('question').maxLength = custom() ? 2000 : 300;
+  $('question').placeholder = prompt();
+  context(false);
+}
+$('ask').oninput = () => error();
+$('source').onchange = () => {
+  clearFollowup();
+  source($('source').value);
+  selectProtocol(protocol);
+  error();
+};
 const sizes = {};
 const mesh = drawMesh($('mesh'));
 const modelName = name => name.split('/').pop();
@@ -176,6 +203,8 @@ function selectProtocol(name) {
   if (tree) route = 'Message the ' + modelName(cfg.models.orchestrator) + ' orchestrator. It delegates to ' + cfg.managers + (cfg.managers === 1 ? ' manager.' : ' managers.');
   if (name === 'debate') route = 'YES and NO teams · ' + num(count / 2) + ' per side · ' + rounds(cfg.rounds) + ' of challenges and replies.';
   if (name === 'committee') route = cfg.groups + ' independent groups of ' + num(count / cfg.groups) + ' each send a forecast through a delegate to one judge.';
+  if (custom() && name === 'debate') route = 'Two teams challenge each other’s evidence before voting independently.';
+  if (custom() && name === 'committee') route = cfg.groups + ' groups send independent proposals to one judge.';
   if (name === 'recursive') route = count === 1 || !cfg.max_depth || cfg.max_calls < 3
     ? 'The lead answers alone with these limits.'
     : 'The lead can ask specialists for help · Depth limit ' + cfg.max_depth + ' · ' + num(cfg.max_calls) + ' model calls max.';
@@ -210,7 +239,7 @@ let following = false;
 function clearFollowup() {
   following = false;
   $('notes').value = '';
-  $('question').placeholder = 'Ask a question about this market…';
+  $('question').placeholder = prompt();
   context(false);
 }
 
@@ -226,21 +255,22 @@ function rememberTurn() {
 
 $('followup').onclick = () => {
   if (pending || !current) return;
+  source(current.answer_format === 'text' ? 'text' : 'market');
   selectProtocol(current.protocol);
-  selectMarket({link:current.link, question:current.contract});
-  if (!following && !$('notes').value.trim()) {
+  if (!custom()) selectMarket({link:current.link, question:current.contract});
+  if (!custom() && !following && !$('notes').value.trim()) {
     $('notes').value = ('Previous question: ' + current.question + '\nPrevious answer: ' + $('answer').textContent).slice(0, 550);
   }
   following = true;
   $('question').placeholder = 'Ask a follow-up about this answer…';
-  context(true);
+  context(!custom());
   $('question').focus();
   $('compose').scrollIntoView({block:'center'});
 };
 
 function busy(value) {
   pending = value;
-  for (const id of ['history','new','market','extra','population','question','notes','followup'])
+  for (const id of ['history','new','source','evidence','choices','market','extra','population','question','notes','followup'])
     $(id).disabled = value;
   for (const [name,button] of controls) {
     button.hidden = !options?.[name];
@@ -263,10 +293,8 @@ function startChat() {
   show('intro', true);
   show('compose', true);
   show('reply', false);
-  show('suggestions', true);
-  $('question').value = $('notes').value = '';
-  $('question').placeholder = 'Ask a question about this market…';
-  context(false);
+  $('question').value = $('notes').value = $('evidence').value = $('choices').value = '';
+  source('market');
   selectMarket(example);
   for (const [name, cfg] of Object.entries(options)) sizes[name] = cfg.size;
   selectProtocol(defaultProtocol);
@@ -278,6 +306,7 @@ function display(run) {
   const changed = current?.id !== run.id;
   current = run;
   const done = run.stage === 'complete', failed = run.stage === 'failed';
+  const prose = run.answer_format === 'text';
   const tree = run.protocol === 'hierarchical', debate = run.protocol === 'debate';
   const recursive = run.protocol === 'recursive', committee = run.protocol === 'committee';
   const cfg = options[run.protocol] || {disabled:true};
@@ -286,10 +315,12 @@ function display(run) {
     error();
     const n = run.max_agents || run.members || run.workers || run.agents;
     if (n >= cfg.min && (cfg.max == null || n <= cfg.max) && (n-cfg.min)%cfg.step === 0) sizes[run.protocol] = n;
-    selectMarket({question:run.contract,link:run.link});
+    source(prose ? 'text' : 'market');
+    if (prose) $('choices').value = run.choices.join('\n');
+    else selectMarket({question:run.contract,link:run.link});
     selectProtocol(cfg.disabled ? defaultProtocol : run.protocol);
     $('question').value = $('notes').value = '';
-    $('question').placeholder = 'Ask another question about this market…';
+    $('question').placeholder = prose ? prompt() : 'Ask another question about this market…';
     context(false);
     $('breakdown').open = false;
     if ($('thread').hidden) window.scrollTo(0,0);
@@ -310,8 +341,11 @@ function display(run) {
   text('label', title + ' · ' + (debate ? rounds(run.rounds) : modelName(run.model)) + ' · ' + (limit ? 'Up to ' : '') + num(population) + (population === 1 ? ' agent' : ' agents'));
   text('asked', run.question);
   text('context', run.notes);
-  text('contract', (run.contract === run.question ? 'Polymarket' : run.contract) + ' ↗');
-  $('contract').href = run.link;
+  show('contract', !prose);
+  if (!prose) {
+    text('contract', (run.contract === run.question ? 'Polymarket' : run.contract) + ' ↗');
+    $('contract').href = run.link;
+  }
   text('when', run.as_of ? 'Snapshot · ' + new Date(run.as_of).toLocaleString() : '');
   if (failed) {
     $('question').value = run.question;
@@ -336,22 +370,43 @@ function display(run) {
     const [stage,number] = debate || recursive ? run.stage.split('_') : [run.stage];
     const [label,hint] = cfg.stages?.[stage] || stages[stage] || [run.stage.replaceAll('_', ' '), ''];
     const suffix = recursive ? ' · Depth ' + number : ' · Round ' + number + ' of ' + run.rounds;
-    text('phase', number ? label + suffix : label);
-    text('explain', hint);
+    const title = prose ? ({starting:'Preparing the task', initial:'Reviewing evidence',
+      investigate:'Checking evidence', vote:'Independent answers'}[stage] || label) : label;
+    text('phase', number ? title + suffix : title);
+    text('explain', prose && stage !== 'loading' ? 'Agents are working from the supplied evidence.' : hint);
     text('amount', run.total ? num(run.done) + ' / ' + num(run.total) : '');
     if (run.total && phases.includes(run.stage)) $('progress').value = (phases.indexOf(run.stage) + run.done / run.total) / phases.length;
     else $('progress').removeAttribute('value');
     timer = setTimeout(refresh, 1200);
     return;
   }
-  text('answer', run.decision ? run.decision.p + '% YES. ' + run.decision.text
-    : 'The swarm estimates a ' + pct(run.stats.mean) + ' chance of YES, compared with a market midpoint of ' + pct(run.midpoint * 100) + '.');
-  const heading = committee ? 'Group forecasts' : recursive ? (run.specialists ? 'Specialist reports' : 'Lead forecast')
-    : tree ? 'Worker estimates' : debate ? 'After the debate' : 'Final answers';
-  text('distribution', heading);
-  drawTeams(run.team_stats, run.forecasts);
-  draw(run.worker_stats || run.committee_stats || run.specialist_stats || run.stats, run.midpoint, committee ? 'groups' : 'agents');
+  for (const id of ['plot','split','limits']) show(id, !prose);
+  show('votes', prose);
+  if (prose) {
+    text('answer', run.answer);
+    const stats = run.worker_stats || run.committee_stats || run.specialist_stats || run.stats;
+    text('distribution', run.worker_stats ? 'Worker reports' : run.committee_stats ? 'Group proposals'
+      : run.specialist_stats ? 'Specialist reports' : 'Final answers');
+    text('verified', num(stats.count) + ' counted');
+    show('teams', false);
+    const votes = Object.entries(stats.counts).sort((a,b) => b[1] - a[1]);
+    $('votes').replaceChildren(...votes.map(([answer,count]) => {
+      const row = document.createElement('div'), tally = document.createElement('b');
+      tally.textContent = num(count);
+      row.append(answer, tally);
+      return row;
+    }));
+  } else {
+    text('answer', run.decision ? run.decision.p + '% YES. ' + run.decision.text
+      : 'The swarm estimates a ' + pct(run.stats.mean) + ' chance of YES, compared with a market midpoint of ' + pct(run.midpoint * 100) + '.');
+    const heading = committee ? 'Group forecasts' : recursive ? (run.specialists ? 'Specialist reports' : 'Lead forecast')
+      : tree ? 'Worker estimates' : debate ? 'After the debate' : 'Final answers';
+    text('distribution', heading);
+    drawTeams(run.team_stats, run.forecasts);
+    draw(run.worker_stats || run.committee_stats || run.specialist_stats || run.stats, run.midpoint, committee ? 'groups' : 'agents');
+  }
   const details = [];
+  if (!recursive && run.usage?.calls) details.push(num(run.usage.calls) + ' model calls');
   if (recursive) {
     details.push(num(run.agents) + ' of ' + num(run.max_agents) + ' agents used', 'Agents by depth · ' + run.depth_counts.join(' → '),
       num(run.call_attempts) + ' of ' + num(run.max_calls) + ' model calls used');
@@ -371,7 +426,7 @@ function display(run) {
     span.textContent = value;
     return span;
   }));
-  show('render', Boolean(renderer) && run.protocol === 'peer_to_peer' && !run.private_final);
+  show('render', !prose && Boolean(renderer) && run.protocol === 'peer_to_peer' && !run.private_final);
   text('disclosure', 'Optional · Share the contract, statistics and matching public posts with ' + renderer + ' via OpenRouter. Posts can reflect your notes.');
   text('summary', run.summary || '');
   show('summarize', !run.summary);
@@ -515,7 +570,23 @@ $('question').onkeydown = event => {
 $('ask').onsubmit = async e => {
   e.preventDefault();
   if (pending || !options || options[protocol].unavailable) return;
-  const payload = {protocol,question:$('question').value,link:market.link,notes:$('notes').value,agents:sizes[protocol]};
+  const payload = {protocol, question:$('question').value, agents:sizes[protocol]};
+  if (custom()) {
+    payload.answer_format = 'text';
+    payload.evidence = $('evidence').value;
+    if (following) {
+      payload.evidence = [payload.evidence, 'Previous question: ' + current.question,
+        'Previous answer: ' + current.answer].filter(Boolean).join('\n');
+      if (payload.evidence.length > $('evidence').maxLength) {
+        error(new Error('Shorten the evidence to fit the previous question and answer within 12,000 characters.'));
+        return;
+      }
+    }
+    payload.choices = $('choices').value.split('\n').map(s => s.trim()).filter(Boolean);
+  } else {
+    payload.link = market.link;
+    payload.notes = $('notes').value;
+  }
   busy(true);
   error();
   try {
