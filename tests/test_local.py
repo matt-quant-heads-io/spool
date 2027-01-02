@@ -64,6 +64,13 @@ class LocalTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "consistent BACKEND"):
                 default_compute(models, None)
 
+    def test_misspelled_environment_backend_is_rejected(self):
+        with (
+            patch.dict(os.environ, SPOOL_BACKEND="lamma"),
+            self.assertRaisesRegex(ValueError, "Invalid inference backend"),
+        ):
+            default_compute({"pro": MEDIUM}, "http://127.0.0.1:8100/v1")
+
     async def test_missing_weights_fail_before_launch(self):
         local = LocalModels()
         self.assertFalse(local.available("unknown"))
