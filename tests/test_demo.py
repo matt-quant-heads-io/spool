@@ -73,6 +73,29 @@ class DemoTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.api.get("/api/runs")).json()[0]["id"], key)
         self.assertEqual((await self.api.get(url + "/details")).json(), self.market)
 
+    async def test_text_chat_limits_are_checked_before_creating_a_run(self):
+        await self.connect(summary=True)
+        route = "/api/research"
+        choices = ["database limit", *(str(i).zfill(150) for i in range(26)), "x" * 59]
+        payload = dict(answer_format="text", question="What failed?", protocol="recursive",
+                       agents=1, evidence="試" * 12000, choices=choices)
+        response = await self.api.post(route, json=payload)
+        self.assertEqual(response.status_code, 202, response.text)
+        key = response.json()["id"]
+        job = self.demo.job
+        assert job is not None
+        await job
+        self.assertEqual((await self.api.get(f"{route}/{key}")).json()["answer"], "database limit")
+        summary = await self.api.post(f"{route}/{key}/summary", json={})
+        self.assertEqual(summary.status_code, 404)
+        for invalid in (
+            {"agents": 0}, {"evidence": "a" * 12001}, {"answer_format": "unknown"},
+            {"choices": choices[:-1] + ["x" * 60]},
+        ):
+            response = await self.api.post(route, json={**payload, **invalid})
+            self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual([p.name for p in (self.root / "research").iterdir()], [key])
+
     async def test_invalid_requests_do_not_start_work(self):
         await self.connect()
         for path, kwargs, code in (

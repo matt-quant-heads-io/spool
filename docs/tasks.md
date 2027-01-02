@@ -276,4 +276,4 @@ The built-in [PolymarketTask](../spool/market_task.py) uses recorded market tool
 
 To run the NVIDIA earnings experiment with Qwen3-0.6B, follow the [109,000-peer replay](research.md#replay-the-109000-peer-experiment). You can start with 16 peers using the same task and configuration.
 
-Custom tasks run as trusted Python code. The bundled browser, MCP forecast tools and Hugging Face launcher still use the market workflow. They do not accept or upload arbitrary task classes. Use the [harness guide](../README.md#extend-a-harness) for a custom agent loop or the [Relay tutorial](protocols.md#extend-the-protocol) for a new communication pattern.
+Custom tasks run as trusted Python code. Chat accepts a question, evidence and optional choices, not Python code. The MCP forecast tools and Hugging Face launcher use the market workflow. Use the [harness guide](../README.md#extend-a-harness) for a custom agent loop or the [Relay tutorial](protocols.md#extend-the-protocol) for a new communication pattern.

@@ -46,7 +46,8 @@
       <section class="panel" aria-label="Final answer distribution">
         <div class="row"><h2 id="distribution">Final answers</h2><span class="verified" id="verified"></span></div>
         <div id="teams" aria-label="Group forecasts" hidden></div>
-        <div class="plot">
+        <div id="votes" hidden></div>
+        <div class="plot" id="plot">
           <div class="metric">
             <p>Mean probability of YES</p>
             <strong id="mean"></strong>
@@ -93,11 +94,21 @@
     </div>
     <p id="route" aria-live="polite">Broadcast your question to the entire swarm.</p>
     <form id="ask">
+      <div class="source">
+        <label for="source">Source</label>
+        <select id="source"><option value="market">Polymarket</option><option value="text">Custom task</option></select>
+      </div>
       <button type="button" id="market" aria-label="Choose Polymarket contract" aria-haspopup="dialog">
         <span id="ticker">NVDA</span><span id="marketName">Choose a Polymarket contract</span>
         <i data-icon="down"></i>
       </button>
       <textarea id="question" rows="2" required maxlength="300" placeholder="Ask a question about this market…" aria-label="Your question"></textarea>
+      <div id="materials" hidden>
+        <label for="evidence">Evidence</label>
+        <textarea id="evidence" rows="3" maxlength="12000" placeholder="Paste observations, logs or excerpts for the agents to check."></textarea>
+        <label for="choices">Answer choices <span>Optional · one per line</span></label>
+        <textarea id="choices" rows="2" maxlength="4000" placeholder="Leave blank for a written answer."></textarea>
+      </div>
       <textarea id="notes" rows="3" maxlength="550" placeholder="Paste facts or excerpts. The swarm can read text, but cannot open extra links." aria-label="Additional notes" hidden></textarea>
       <div class="row foot">
         <button id="extra" type="button" aria-expanded="false" aria-controls="notes"><i data-icon="clip"></i><span id="contextLabel">Add context</span></button>
@@ -112,6 +123,7 @@
       <button data-prompt="What could make the current midpoint misleading? Give your YES estimate."><i data-icon="diagonal"></i>Challenge the odds</button>
     </div>
     <p id="safety"><i data-icon="poly"></i>Polymarket data only <span>·</span> No trading or web search</p>
+    <p id="taskNotice" hidden>History saves questions and answers. Paste evidence again when following up from history.</p>
   </section>
 </main>
 

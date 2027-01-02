@@ -255,7 +255,7 @@ Run `python -m unittest discover -s tests -p test_relay.py -v` offline. The [pro
 
 ### Chat with a swarm
 
-The built-in UI uses Polymarket. To run all five protocols on a Linux x86-64 CPU, [complete setup](#getting-started), then download the local models (about 7.4 GB) and start Spool.
+Chat accepts your own question and evidence or a Polymarket contract. To run all five protocols on a Linux x86-64 CPU, [complete setup](#getting-started), then download the local models (about 7.4 GB) and start Spool.
 
 ```sh
 python scripts/local_model.py --hierarchical
@@ -376,7 +376,7 @@ All **20 client and protocol combinations** passed with live Polymarket quotes a
 
 Use `VLLM_BASE_URL` to point Spool at a running server. Python tasks can use [`VLLM`, `Vast`, `HuggingFace`](docs/tasks.md#model-selection-and-routing) or [your own compute connector](docs/tasks.md#write-a-compute-connector). The GPU connectors start model servers on hardware you already have.
 
-Custom tasks run as trusted Python code. MCP clients can [ask a non-market question](docs/clients.md#ask-a-swarm) with `investigate` and supplied evidence. Chat, `ask_swarm` and the Hugging Face launcher use the Polymarket workflow.
+Custom task code runs in Python only. Select **Source → Custom task** in Chat or use the MCP [investigate tool](docs/clients.md#ask-a-swarm) to work from supplied evidence. `ask_swarm` and the Hugging Face launcher use the Polymarket workflow.
 
 <details>
 <summary>Serve Qwen3.5-2B on a GPU and connect Chat</summary>

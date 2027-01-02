@@ -185,6 +185,10 @@ Use one trusted base URL ending in `/v1`. The probe sends real requests using `V
 
 ## Use the chat API
 
+Select **Source → Custom task** in Chat. Paste up to 12,000 characters of evidence and optionally supply distinct answers, one per line (4,000 characters total). Text tasks use no market snapshot or external summary. History restores the question and answers, not the original evidence. Shared posts can still quote it.
+
+For a text task, post JSON such as `{"answer_format":"text","question":"What failed?","evidence":"DNS passed. No database connections were available.","choices":["DNS","Database"]}` to `/api/research`. The verified result includes `answer` and the exact final vote counts in `stats.counts`.
+
 `POST /api/research` takes a question and a live Polymarket contract link. Omit `protocol` and `agents` to use the YAML defaults. In Hierarchical the optional `agents` field counts workers. In Debate it counts both teams together. In Recursive it caps the entire tree. In Committee it counts members across all groups, excluding delegates and the judge.
 
 ```sh
