@@ -48,6 +48,7 @@ class Recursive(Protocol):
     max_depth: int | None = None
     max_children: int | None = None
     max_calls: int | None = None
+    adaptive: bool | None = None
     uncertainty_threshold: int | None = None
 
 

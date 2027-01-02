@@ -24,8 +24,11 @@ class Limits:
     max_children: int
     max_calls: int
     uncertainty_threshold: int
+    adaptive: bool = False
 
     def __post_init__(self):
+        if type(self.adaptive) is not bool:
+            raise ValueError("adaptive must be a boolean")
         for name, low, high in (
             ("max_agents", 1, 10000),
             ("max_depth", 0, 10),
@@ -36,6 +39,18 @@ class Limits:
             value = getattr(self, name)
             if type(value) is not int or not low <= value <= high:
                 raise ValueError(f"Use {low} to {high} for {name}.")
+
+    def fanout(self, uncertainty):
+        if uncertainty < self.uncertainty_threshold:
+            return 0
+        if not self.adaptive:
+            return self.max_children
+        # Round to the nearest width, so two-child trees split at the midpoint.
+        span = 100 - self.uncertainty_threshold
+        if not span:
+            return self.max_children
+        offset = uncertainty - self.uncertainty_threshold
+        return 1 + (offset * (self.max_children - 1) + span // 2) // span
 
 
 @dataclass
@@ -151,13 +166,14 @@ class RecursiveProtocol(RoleProtocol):
         max_children,
         max_calls,
         uncertainty_threshold,
+        adaptive=False,
         routes=None,
     ):
         if set(roles) != {"lead", "specialist"}:
             raise ValueError("Configure a lead and a specialist.")
         super().__init__(roles, routes)
         self.limits = Limits(
-            max_agents, max_depth, max_children, max_calls, uncertainty_threshold
+            max_agents, max_depth, max_children, max_calls, uncertainty_threshold, adaptive
         )
         Branches(self.roles, self.limits).policy()
 
@@ -204,7 +220,8 @@ class RecursiveProtocol(RoleProtocol):
     def results(path, meta):
         prose = meta.get("answer_format") == "text"
         focuses = meta["focuses"] if prose else FOCI
-        limits = Limits(**{field.name: meta[field.name] for field in fields(Limits)})
+        settings = {f.name: meta[f.name] for f in fields(Limits) if f.name != "adaptive"}
+        limits = Limits(**settings, adaptive=meta.get("adaptive", False))
         parents = meta["parents"]
         n = meta["agents"]
         if (
@@ -216,6 +233,7 @@ class RecursiveProtocol(RoleProtocol):
         trace = Transcript(path, meta)
         request, _ = trace.take(Channel(True, None), "user", "lead", "research_request")
         depths, widths, ready = [0], [0] * n, [request]
+        scores_by_parent = {}
         for child, parent in enumerate(parents, 1):
             if type(parent) is not int or not 0 <= parent < child:
                 raise ValueError("Invalid specialist parent")
@@ -235,6 +253,8 @@ class RecursiveProtocol(RoleProtocol):
             if (
                 type(task["uncertainty"]) is not int
                 or not limits.uncertainty_threshold <= task["uncertainty"] <= 100
+                or scores_by_parent.setdefault(parent, task["uncertainty"]) != task["uncertainty"]
+                or widths[parent] > limits.fanout(task["uncertainty"])
                 or not isinstance(task["question"], str)
                 or not task["question"].strip()
                 or task["focus"] != focuses[child % len(focuses)]
@@ -263,7 +283,7 @@ class RecursiveProtocol(RoleProtocol):
             "lead",
             after=ready[0],
             public_types=("research",),
-            **asdict(limits),
+            **{k: v for k, v in asdict(limits).items() if k in meta},
             call_attempts=attempts,
             specialists=len(scores),
             depth_counts=[depths.count(d) for d in range(max(depths) + 1)],
@@ -300,11 +320,12 @@ class Recursive(ReportDiscussion):
     async def expand(self, level):
         net = self.network
         children = []
+        if net.limits.adaptive:
+            level = sorted(level, key=lambda i: -self.initial[i]["uncertainty"])
         for parent in level:
             row = self.initial[parent]
-            if row["uncertainty"] < net.limits.uncertainty_threshold:
-                continue
-            room = min(net.limits.max_children, net.limits.max_agents - len(net.roles))
+            room = min(net.limits.fanout(row["uncertainty"]),
+                       net.limits.max_agents - len(net.roles))
             for _ in range(net.budget.expand(room)):
                 child = await net.spawn(parent, self.tools)
                 sender, down, _ = net.edge(child)
