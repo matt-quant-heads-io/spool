@@ -97,9 +97,8 @@ class Local:
 
 
 def remote_settings(models):
-    backend = os.getenv("SPOOL_BACKEND", "vllm")
-    if backend not in BACKENDS:
-        backend = "vllm"
+    backend = os.getenv("SPOOL_BACKEND") or "vllm"
+    validate_backend(backend, models)
     slots = int(os.getenv("SPOOL_IN_FLIGHT", "3" if backend == "llama" else "128"))
     if any(f"SPOOL_{role.upper()}_BACKEND" in os.environ for role in models):
         backend = model_settings(models, "BACKEND", backend)
