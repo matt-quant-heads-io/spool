@@ -54,12 +54,14 @@ impl Replica {
             .error_for_status()
             .map_err(|e| e.to_string())?;
         let data: Value = resp.json().await.map_err(|e| e.to_string())?;
-        let content = data
-            .pointer("/choices/0/message/content")
-            .filter(|v| v.is_string())
-            .cloned()
-            .ok_or("missing model response".to_string())?;
-        Ok(json!({"content": content, "usage": data.get("usage")}))
+        let finish = data.pointer("/choices/0/finish_reason");
+        let content = data.pointer("/choices/0/message/content");
+        if finish.and_then(Value::as_str) != Some("length")
+            && !content.is_some_and(Value::is_string)
+        {
+            return Err("missing model response".into());
+        }
+        Ok(json!({"content": content, "usage": data.get("usage"), "finish_reason": finish}))
     }
 }
 

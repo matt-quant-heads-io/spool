@@ -6,9 +6,26 @@ from unittest.mock import AsyncMock
 from scripts.gpu_pilot import pilot
 from spool.benchmark import DEFAULT_DEADLINE
 from spool.forecast import FORECAST_PATTERN, predict
+from spool.harness import TruncatedResponse
 
 
 class PilotTests(unittest.IsolatedAsyncioTestCase):
+    async def test_forecast_does_not_retry_router_rejections(self):
+        bus = AsyncMock()
+        bus.request.side_effect = ValueError("model unavailable")
+        with self.assertRaisesRegex(ValueError, "model unavailable"):
+            await predict(bus, "a", "m", "?", bounded=True)
+        bus.request.assert_awaited_once()
+
+    async def test_bounded_forecast_retries_a_length_stop_once(self):
+        vote = {"probability": 55, "reason": "Near the midpoint."}
+        bus = AsyncMock()
+        bus.request.side_effect = [TruncatedResponse(), json.dumps(vote)]
+        self.assertEqual(await predict(bus, "a", "m", "?", bounded=True), vote)
+        bus.request.side_effect = [TruncatedResponse(), TruncatedResponse()]
+        with self.assertRaises(TruncatedResponse):
+            await predict(bus, "a", "m", "?", bounded=True)
+
     async def test_bounded_forecast_is_a_model_decision(self):
         bus = AsyncMock()
         vote = {"probability": 79, "reason": "Bid depth favors YES."}

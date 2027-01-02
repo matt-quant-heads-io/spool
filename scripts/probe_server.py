@@ -23,7 +23,10 @@ async def check(client, model, token, **options):
         response = await client.post("chat/completions", json=body)
         if not response.is_success:
             return f"HTTP {response.status_code}"
-        content = response.json()["choices"][0]["message"]["content"]
+        choice = response.json()["choices"][0]
+        if choice.get("finish_reason") == "length":
+            return "truncated (finish_reason=length)"
+        content = choice["message"]["content"]
         row = json.loads(content)
         if valid_local("text_assessment", row) and row["text"] == token:
             return "pass"

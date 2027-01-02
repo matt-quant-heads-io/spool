@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from statistics import mean, median
 
-from .harness import PolymarketHarness, Spool
+from .harness import PolymarketHarness, Spool, TruncatedResponse
 
 
 def now():
@@ -96,8 +96,13 @@ async def predict(bus, agent, model, prompt, *, bounded=False):
             "type": "json_schema",
             "json_schema": {"name": "forecast", "strict": True, "schema": schema},
         }
-    for _ in range(2):
-        raw = await bus.request(agent, "chat", body=body)
+    for attempt in range(2):
+        try:
+            raw = await bus.request(agent, "chat", body=body, retry=attempt > 0)
+        except TruncatedResponse:
+            if attempt:
+                raise
+            continue
         try:
             prediction = json.loads(raw)
             probability = prediction["probability"]

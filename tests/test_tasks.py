@@ -56,6 +56,43 @@ class TaskTests(unittest.IsolatedAsyncioTestCase):
         path.write_text(yaml.safe_dump({"chat": chat}))
         return path
 
+    async def test_peer_attempts_include_errors_but_legacy_totals_count_replies(self):
+        attempts = 0
+
+        async def respond(request):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                return web.Response(status=503)
+            response = await reply(request)
+            if attempts == 2:
+                return web.json_response({"choices": [
+                    {"finish_reason": "length", "message": {"content": None}}
+                ]})
+            if attempts == 3:
+                data = json.loads(response.text)
+                data["usage"] = {"prompt_tokens": 8, "completion_tokens": 4}
+                return web.json_response(data)
+            return response
+
+        app = web.Application()
+        app.router.add_post("/v1/chat/completions", respond)
+        server = await self.enterAsyncContext(TestServer(app))
+        path = self.root / "peers"
+        url = str(server.make_url("/v1"))
+        result = await Swarm(protocol="peer_to_peer", agents=16, model="a", base_url=url).run(
+            ResearchTask(), output=path,
+        )
+        row = result.details["inference"]["a"]
+        self.assertEqual((row["attempts"], row["calls"], row["errors"], row["retries"]), (66, 65, 1, 2))
+        self.assertEqual((row["usage_calls"], row["completion_tokens"]), (1, 4))
+        self.assertEqual(row["truncations"], 1)
+        file = path / "metadata.json"
+        saved = json.loads(file.read_text())
+        del saved["inference"]
+        file.write_text(json.dumps(saved))
+        self.assertEqual(completed(path)[0]["inference"], {})
+
     async def test_all_protocols_text_tools_and_replay(self):
         for name, (agents, researchers, voters, calls) in CASES.items():
             with self.subTest(protocol=name):

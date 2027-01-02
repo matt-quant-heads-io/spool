@@ -12,6 +12,10 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class TruncatedResponse(RuntimeError):
+    """The model reached a length limit before finishing its answer."""
+
+
 class Spool:
     """Multiplex tool and model requests over a run-private Rust pipe."""
 
@@ -40,7 +44,32 @@ class Spool:
                 if not future.done():
                     future.set_exception(RuntimeError("Spool process stopped"))
 
-    async def request(self, agent, op, **params):
+    async def request(self, agent, op, *, retry=False, **params):
+        if op != "chat":
+            return await self._send(agent, op, params)
+        model = params["body"].get("model")
+        start = time.monotonic()
+        try:
+            result = await self._send(agent, op, params)
+        except (RuntimeError, TimeoutError):
+            if self.metrics is not None:
+                self.metrics.chat(time.monotonic() - start, None, model=model,
+                                  retry=retry, truncated=False, failed=True)
+            raise
+        truncated = result.get("finish_reason") == "length"
+        if self.metrics is not None:
+            self.metrics.chat(
+                time.monotonic() - start, result.get("usage"),
+                model=model, retry=retry, truncated=truncated,
+            )
+        if truncated:
+            raise TruncatedResponse(
+                f"{model}: response truncated (finish_reason=length); "
+                "check max_tokens, context and reasoning settings"
+            )
+        return result["content"]
+
+    async def _send(self, agent, op, params):
         if self.process.returncode is not None:
             raise RuntimeError("Spool process stopped")
         self.sequence += 1
@@ -48,15 +77,9 @@ class Spool:
         req = {"agent": agent, "op": op, "id": ticket, **params}
         future = self.waiting[ticket] = asyncio.get_running_loop().create_future()
         try:
-            start = time.monotonic()
             self.process.stdin.write(json.dumps(req, allow_nan=False).encode() + b"\n")
             await self.process.stdin.drain()
-            result = await asyncio.wait_for(future, 600)
-            if op == "chat":
-                if self.metrics is not None:
-                    self.metrics.chat(time.monotonic() - start, result.get("usage"))
-                return result["content"]
-            return result
+            return await asyncio.wait_for(future, 600)
         finally:
             self.waiting.pop(ticket, None)
 

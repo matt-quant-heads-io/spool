@@ -154,6 +154,7 @@ class RoleProtocol:
             backend=request.backend,
             tools=dict(counts),
             usage=dict(usage.total),
+            inference=usage.report(),
             timings_s=study.timings,
             completed=datetime.now(UTC).isoformat(),
             clock_s=round(time.monotonic() - begin, 3),

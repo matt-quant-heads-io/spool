@@ -52,7 +52,9 @@ class Metrics:
     def tool(self, name):
         self.tools[name] += 1
 
-    def chat(self, latency, usage):
+    def chat(self, latency, usage, *, failed=False, **details):
+        if failed:
+            return
         self.latencies.append(latency)
         if usage and all(
             isinstance(usage.get(k), int)
