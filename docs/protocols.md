@@ -129,9 +129,10 @@ Edit these values under `chat.recursive` in [swarm.yaml](../swarm.yaml). Keep th
 | `max_depth` | 2 | Lead at depth 0. Choose 0 to 10. |
 | `max_children` | 2 | Per-parent limit, from 1 to 8 direct children. |
 | `max_calls` | 12 | Total model attempts including retries, from 1 to 30,000. |
-| `uncertainty_threshold` | 60 | Spawn at or above this score, from 0 to 100. Set 0 to exercise all permitted branches. |
+| `uncertainty_threshold` | 60 | Spawn at or above this score, from 0 to 100. With fixed width, set 0 to exercise all permitted branches. |
+| `adaptive` | false | Visit higher uncertainty first. Round the width from one at the threshold to `max_children` at 100. With defaults, 60–79 gets one specialist and 80–100 gets two. A threshold of 100 uses full width at 100. |
 
-The scheduler finishes each depth before assigning the next in stable parent order. It reserves one call for each new specialist and one for each parent that must reconsider its answer. A retry can use only spare capacity. An invalid response with no retry available fails the run. The default full tree takes **10 successful calls** across seven agents. A confident lead can finish in one call.
+The scheduler finishes each depth before assigning the next. By default it visits parents in order; adaptive mode visits the most uncertain first and breaks ties by parent order. It reserves one call for each new specialist and one for each parent that must reconsider its answer. A retry can use only spare capacity. An invalid response with no retry available fails the run. The default full tree takes **10 successful calls** across seven agents. A confident lead can finish in one call.
 
 Reports travel up the tree through private inboxes, a board per parent-child link, or both. Each parent reads its children's reports before reporting to its own parent. Only the lead votes. Inspect `decision`, `agents`, `depth_counts`, `call_attempts` and `specialist_stats` on the completed run. With no specialists, `depth_counts` is `[1]` and `specialist_stats` is null.
 

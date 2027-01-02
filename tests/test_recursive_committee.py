@@ -16,6 +16,7 @@ from spool.committee import Committee, CommitteeProtocol
 from spool.data import Replay
 from spool.harness import ROOT, Harness, Spool
 from spool.recursive import RecursiveProtocol
+from spool.reports import encode
 from spool.research import MARKET, PATTERNS
 from spool.runner import ProtocolCatalog, completed
 
@@ -34,6 +35,7 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.calls = []
         self.invalid = 0
         self.uncertainty = 80
+        self.uncertainties = {}
         self.confident_seeds = set()
         self.url = Replay(MARKET).market["url"]
         provider = web.Application()
@@ -70,7 +72,7 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
                 answer.update(
                     uncertainty=0
                     if body.get("seed") in self.confident_seeds
-                    else self.uncertainty,
+                    else self.uncertainties.get(body.get("seed"), self.uncertainty),
                     question="Is the spread wide?",
                 )
             if "Weigh the specialist reports" in task:
@@ -90,6 +92,8 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
             ("max_depth", -1),
             ("max_calls", True),
             ("uncertainty_threshold", 101),
+            ("adaptive", "yes"),
+            ("adaptive", 1),
             ("roles", {}),
         ):
             with self.subTest(key=key), self.assertRaises(ValueError):
@@ -153,6 +157,59 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
             self.log.write_text("".join(json.dumps(m) + "\n" for m in self.rows))
             with self.assertRaises(ValueError):
                 completed(self.log.parent)
+
+    async def test_adaptive_tree_gives_last_slot_to_more_uncertain_parent(self):
+        self.recursive.update(adaptive=True, max_agents=4)
+        self.uncertainty = 100
+        self.uncertainties[102730] = 65
+        run, _ = await self.chat("recursive")
+        self.assertEqual(run["depth_counts"], [1, 2, 1])
+        parents = json.loads((self.log.parent / "metadata.json").read_text())["parents"]
+        self.assertEqual(parents, [0, 0, 2])
+
+    async def test_adaptive_tree_uses_one_check_at_threshold(self):
+        self.recursive["adaptive"] = True
+        self.uncertainty = self.recursive["uncertainty_threshold"]
+        run, _ = await self.chat("recursive")
+        self.assertEqual(run["depth_counts"], [1, 1, 1])
+        self.assertEqual(run["call_attempts"], 5)
+
+    async def test_adaptive_midpoint_expands_and_sibling_scores_must_match(self):
+        self.recursive.update(adaptive=True, max_depth=1)
+        self.uncertainty = 80
+        run, _ = await self.chat("recursive")
+        self.assertEqual(run["depth_counts"], [1, 2])
+        for row in self.rows:
+            if row["message_type"] == "assignment" and (
+                row.get("board") == "branch-00001" or row.get("recipient_ids") == ["specialist-00001"]
+            ):
+                row["message"] = encode({**json.loads(row["message"]), "uncertainty": 60})
+        self.log.write_text("".join(json.dumps(row) + "\n" for row in self.rows))
+        with self.assertRaisesRegex(ValueError, "Invalid specialist assignment"):
+            completed(self.log.parent)
+
+    async def test_adaptive_threshold_at_maximum_uses_full_width(self):
+        self.recursive.update(adaptive=True, uncertainty_threshold=100, max_depth=1)
+        self.uncertainty = 100
+        run, _ = await self.chat("recursive")
+        self.assertEqual(run["depth_counts"], [1, 2])
+
+    async def test_legacy_tree_without_adaptive_flag_replays_at_fixed_width(self):
+        self.recursive.update(max_depth=1)
+        self.uncertainty = 60
+        await self.chat("recursive")
+        file = self.log.parent / "metadata.json"
+        saved = json.loads(file.read_text())
+        del saved["adaptive"]
+        file.write_text(json.dumps(saved))
+        self.assertEqual(completed(file.parent)[0]["depth_counts"], [1, 2])
+
+    async def test_adaptive_tree_still_reserves_parent_reviews(self):
+        self.recursive.update(adaptive=True, max_calls=6)
+        self.uncertainty = 100
+        run, _ = await self.chat("recursive")
+        self.assertEqual(run["depth_counts"], [1, 2, 1])
+        self.assertEqual(run["call_attempts"], 6)
 
     async def test_low_uncertainty_needs_no_specialist_even_at_fifty_percent(self):
         self.uncertainty = 10
