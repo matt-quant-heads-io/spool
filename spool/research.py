@@ -214,12 +214,38 @@ def instructions(peer):
 
 class Usage:
     def __init__(self):
-        self.total = Counter()
+        self.total = Counter(prompt_tokens=0, completion_tokens=0)
+        self.models = {}
 
-    def chat(self, elapsed, usage):
+    def chat(self, elapsed, usage, *, model, retry, truncated, failed=False):
+        counts = self.models.setdefault(model, Counter())
+        counts["attempts"] += 1
+        counts["errors"] += int(failed)
+        counts["latency_s"] += elapsed
+        counts["retries"] += int(retry)
+        counts["truncations"] += int(truncated)
+        if failed:
+            return
+        counts["calls"] += 1
         self.total["calls"] += 1
-        for key in ("prompt_tokens", "completion_tokens"):
-            self.total[key] += (usage or {}).get(key, 0)
+        keys = ("prompt_tokens", "completion_tokens")
+        if usage and all(type(usage.get(k)) is int for k in keys):
+            counts["usage_calls"] += 1
+            for key in keys:
+                counts[key] += usage[key]
+                self.total[key] += usage[key]
+
+    def report(self):
+        return {
+            model: dict(
+                counts,
+                calls=counts["calls"],
+                usage_calls=counts["usage_calls"],
+                latency_s=round(counts["latency_s"], 3),
+                mean_latency_s=round(counts["latency_s"] / counts["attempts"], 3),
+            )
+            for model, counts in self.models.items()
+        }
 
 
 def llama_schema(kind, choices=()):
@@ -327,7 +353,7 @@ async def generate(
         if budget is not None:
             budget.charge(retry=attempt > 0)
         try:
-            raw = await bus.request(owner, "chat", body=body)
+            raw = await bus.request(owner, "chat", body=body, retry=attempt > 0)
             if not use_regex:
                 try:
                     result = json.loads(raw)
@@ -777,6 +803,7 @@ async def discuss(
         **({"answer_format": "text", "choices": problem.choices} if text else {}),
         "tools": dict(tool_counts),
         "usage": dict(usage.total),
+        "inference": usage.report(),
         "completed": datetime.now(UTC).isoformat(),
     }
     if tool_counts["send_message"] != (5 if peer.direct_messages else 2) * count:

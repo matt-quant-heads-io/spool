@@ -110,6 +110,8 @@ class CommandTests(unittest.TestCase):
                 text = "wrong answer"
             row = {"text": text, "uncertainty": 20, "question": "Any errors?"}
             message = {"content": json.dumps(row)}
+            if body["model"] == "truncated":
+                return web.json_response({"choices": [{"message": message, "finish_reason": "length"}]})
             return web.json_response({"choices": [{"message": message}]})
 
         app = web.Application()
@@ -122,6 +124,9 @@ class CommandTests(unittest.TestCase):
             self.assertIn("batch: 2/2 passed", report)
             with self.assertRaises(SystemExit) as error:
                 await asyncio.to_thread(cli, *args, "ignores-schema")
+            self.assertEqual(error.exception.code, 1)
+            with self.assertRaises(SystemExit) as error:
+                await asyncio.to_thread(cli, *args, "truncated")
             self.assertEqual(error.exception.code, 1)
 
     def test_gpu_sweep_and_pilot_confirm_real_rounds(self):

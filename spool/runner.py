@@ -87,6 +87,7 @@ def completed(path: Path):
         **domain,
         "tools": meta["tools"],
         "duration": meta["clock_s"],
+        "inference": meta.get("inference", {}),
         "usage": meta.get("usage", {}),
         "stats": board.stats,
     }, board

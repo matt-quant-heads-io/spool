@@ -231,6 +231,8 @@ Spool passes `aggregate` a dictionary mapping voter IDs to answers, sorted by ID
 
 ## 5. Keep a run
 
+In `result.details["inference"]`, `attempts` counts model requests, including inference failures and timeouts but excluding router rejections. `calls` counts replies (including truncations), and `retries` counts repeat attempts. Latency includes queue time. Token totals count only replies with both token fields. Check `usage_calls` before interpreting a zero: older aggregate fields use zero even when usage is unknown.
+
 Logs are temporary by default. Supply a **new directory** to save one run. Spool refuses to overwrite an existing directory.
 
 ```python
