@@ -15,7 +15,9 @@ from aiohttp.test_utils import TestServer
 from examples.incident import ResearchTask
 from examples.nvda import run as run_nvda
 from examples.scripted import reply
-from spool import PolymarketTask, Swarm, Task, TaskResult, tool
+from spool import (
+    ModelOptions, PolymarketTask, Recursive, Swarm, Task, TaskResult, VLLM, tool,
+)
 from spool.harness import ROOT
 from spool.research import MARKET
 from spool.runner import ProtocolCatalog, completed
@@ -197,6 +199,46 @@ class TaskTests(unittest.IsolatedAsyncioTestCase):
         log.write_text("".join(json.dumps(row) + "\n" for row in rows))
         with self.assertRaises(ValueError):
             completed(saved)
+
+    async def test_model_reasoning_settings_apply_to_the_assigned_roles(self):
+        calls = []
+
+        async def respond(request):
+            calls.append(await request.json())
+            return await reply(request)
+
+        app = web.Application()
+        app.router.add_post("/v1/chat/completions", respond)
+        server = await self.enterAsyncContext(TestServer(app))
+        pool = VLLM(str(server.make_url("/v1")),
+                    backend={"a": "llama", "b": "openai"},
+                    options={"a": ModelOptions(thinking=True, max_tokens=4096),
+                             "b": ModelOptions(reasoning_effort="low")})
+        run = Swarm(protocol=Recursive(max_depth=1), agents=2, compute=pool,
+                    model={"lead": "a", "specialist": "b"})
+        result = await run.run(ResearchTask())
+        self.assertTrue(result.evaluation)
+        self.assertEqual(result.details["model_options"]["a"], {"thinking": True, "max_tokens": 4096})
+        for body in calls:
+            if body["model"] == "a":
+                self.assertEqual(body["max_tokens"], 4096)
+                self.assertTrue(body["chat_template_kwargs"]["enable_thinking"])
+            else:
+                self.assertNotIn("chat_template_kwargs", body)
+                self.assertEqual(body["reasoning_effort"], "low")
+        self.assertEqual(result.details["usage"]["calls"], 3)
+
+    async def test_misconfigured_model_options_fail_before_inference(self):
+        for backend, options in (
+            ("openai", ModelOptions(max_tokens=0)),
+            ("openai", ModelOptions(thinking=True, max_tokens=1024)),
+            ("llama", ModelOptions(thinking=True)),
+        ):
+            with self.subTest(backend=backend, options=options), self.assertRaises(ValueError):
+                await Swarm(protocol="recursive", model="a", compute=VLLM(
+                    self.url, backend=backend, options={"a": options}
+                )).run(ResearchTask())
+        self.assertFalse(self.calls)
 
     async def test_example_evaluator(self):
         task = ResearchTask()

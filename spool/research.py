@@ -8,6 +8,7 @@ import random
 import re
 import time
 from collections import Counter
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import mean, median
@@ -15,7 +16,7 @@ from statistics import mean, median
 import httpx
 
 from spool.board import Board
-from spool.compute import BACKENDS, backend_for
+from spool.compute import BACKENDS, backend_for, model_settings_log
 from spool.data import MarketData, Replay
 from spool.harness import ROOT, Harness, PolymarketHarness, Spool
 from spool.market_task import FOCI, PolymarketTask, evidence, percent, stamp
@@ -321,6 +322,9 @@ async def generate(
     if backend != "openai":
         body["chat_template_kwargs"] = {"enable_thinking": False}
         body["seed"] = seed
+    options = getattr(bus, "options", None)
+    if isinstance(options, Mapping) and model in options:
+        options[model].apply(body)
     for attempt in range(3):
         if attempt and "seed" in body:
             body = dict(body, seed=seed + attempt * 100000)
@@ -362,6 +366,7 @@ async def discuss(
     control_run=True,
     backend="vllm",
     researchers=None,
+    options=None,
 ):
     if slots < 1 or not url or backend not in BACKENDS:
         raise ValueError("Invalid inference configuration")
@@ -408,6 +413,7 @@ async def discuss(
     begin = time.monotonic()
     transcript = out / "messages.jsonl"
     agent_ids = list(agents)
+    options = options or {}
     workers = min(count, slots * len(url.split(",")) * 2)
 
     def observe(owner, tool, args, result):
@@ -474,6 +480,7 @@ async def discuss(
     ) as bus:
         bus.metrics = usage
         bus.backend = backend
+        bus.options = options
         tools = {}
         for k in agents:
             tools[k] = researchers(k, bus, observe)
@@ -766,6 +773,7 @@ async def discuss(
         "timings_s": timings,
         "agents": count,
         "model": model,
+        "model_options": model_settings_log(options),
         "seed": seed,
         "temperature": 0.65,
         "slots_per_replica": slots,
